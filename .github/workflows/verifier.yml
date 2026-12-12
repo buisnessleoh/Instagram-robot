@@ -1,0 +1,18 @@
+name: Verifier la connexion
+on:
+  push:
+    paths: ["verifier.mjs", ".github/workflows/verifier.yml"]
+  schedule:
+    - cron: "0 8 * * 1" # chaque lundi matin : GitHub previent par e-mail si le jeton ne marche plus
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+        run: node verifier.mjs
