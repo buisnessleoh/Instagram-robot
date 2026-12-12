@@ -1,10 +1,10 @@
 // Robot de publication Instagram (tourne sur GitHub, sans aucune dépendance).
 // Publie AU PLUS UN post par lancement : le plus ancien de posts/ dont la date est arrivée.
-// API officielle Meta « Instagram API with Instagram Login ».
+// API officielle Meta « Instagram API with Unified Login ».
 import fs from "node:fs";
 import path from "node:path";
 
-const HOST = process.env.IG_HOST || "https://graph.instagram.com";
+const HOST = process.env.IG_HOST || "https://graph.facebook.com";
 const V = process.env.IG_VERSION || "v27.0";
 const WAIT = Number(process.env.IG_WAIT_MS ?? 5000);
 const TOKEN = process.env.IG_TOKEN;
@@ -51,7 +51,9 @@ async function main() {
   if (!due.length) return console.log(`Rien à publier (${today}).`);
   if (!TOKEN || !BASE) throw new Error("IG_TOKEN ou IMAGE_BASE manquant");
   const p = due[0];
-  const me = await api("GET", "me", { fields: "user_id,username" });
+  const { data: comptes = [] } = await api("GET", "me/assigned_instagram_accounts", { fields: "id,username" });
+  if (comptes.length !== 1) throw new Error(`Il faut exactement 1 compte Instagram relié au jeton, trouvé : ${comptes.length}`);
+  const me = { user_id: comptes[0].id, username: comptes[0].username };
   console.log(`Compte @${me.username} → ${p.id} (${p.images.length} images)`);
 
   // Sécurité anti-doublon : déjà en ligne ?
