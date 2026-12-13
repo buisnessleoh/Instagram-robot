@@ -3,6 +3,7 @@ on:
   schedule:
     - cron: "17 11 * * *" # 12h17 à Paris en hiver, 13h17 en été
     - cron: "17 17 * * *" # 18h17 à Paris en hiver, 19h17 en été
+    - cron: "17 19 * * *" # Reel : 20h17 à Paris en hiver, 21h17 en été
   workflow_dispatch:
 permissions:
   contents: write

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const HOST = process.env.IG_HOST || "https://graph.facebook.com";
+const UPLOAD = process.env.IG_UPLOAD || "https://rupload.facebook.com";
 const V = process.env.IG_VERSION || "v27.0";
 const WAIT = Number(process.env.IG_WAIT_MS ?? 5000);
 const TOKEN = process.env.IG_TOKEN;
@@ -28,14 +29,14 @@ async function api(method, route, params = {}) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function ready(id) {
-  for (let i = 0; i < 40; i++) {
+async function ready(id, essais = 40) {
+  for (let i = 0; i < essais; i++) {
     const { status_code: s, status } = await api("GET", id, { fields: "status_code,status" });
     if (s === "FINISHED") return;
     if (s === "ERROR" || s === "EXPIRED") throw new ApiError(`Image refusée par Instagram : ${status ?? s}`, false);
     await sleep(WAIT);
   }
-  throw new ApiError("Instagram met trop de temps à préparer les images", false);
+  throw new ApiError("Instagram met trop de temps à préparer le post", false);
 }
 
 const today = process.env.TODAY || new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date());
@@ -56,7 +57,7 @@ async function main() {
   const { data: comptes = [] } = await api("GET", "me/assigned_instagram_accounts", { fields: "id,username" });
   if (comptes.length !== 1) throw new Error(`Il faut exactement 1 compte Instagram relié au jeton, trouvé : ${comptes.length}`);
   const me = { user_id: comptes[0].id, username: comptes[0].username };
-  console.log(`Compte @${me.username} → ${p.id} (${p.images.length} images)`);
+  console.log(`Compte @${me.username} → ${p.id} (${p.video ? "Reel" : `${p.images.length} images`})`);
 
   // Sécurité anti-doublon : déjà en ligne ?
   const recent = await api("GET", `${me.user_id}/media`, { fields: "caption,permalink", limit: "30" });
@@ -64,17 +65,39 @@ async function main() {
   if (same) { state[p.id] = { statut: "publié", lien: same.permalink, note: "déjà en ligne" }; save(); return console.log("Déjà en ligne, rien à refaire."); }
 
   const url = (f) => `${BASE}/posts/${p.id}/${f}`;
-  const children = [];
-  for (const [i, f] of p.images.entries()) {
-    const c = await api("POST", `${me.user_id}/media`, { image_url: url(f), is_carousel_item: "true", ...(p.alt?.[i] ? { alt_text: p.alt[i].slice(0, 1000) } : {}) });
-    await ready(c.id);
-    children.push(c.id);
+  let creation;
+  if (p.video) {
+    // Reel : envoi direct à Meta (« resumable »), sinon Meta va chercher la vidéo à son adresse publique.
+    // is_ai_generated : la voix est une voix de synthèse, Meta demande de le signaler.
+    const base = { media_type: "REELS", caption: p.caption, thumb_offset: "0", is_ai_generated: "true" };
+    const data = fs.readFileSync(path.join("posts", p.id, p.video));
+    try {
+      const c = await api("POST", `${me.user_id}/media`, { ...base, upload_type: "resumable" });
+      const r = await fetch(`${UPLOAD}/ig-api-upload/${V}/${c.id}`, { method: "POST", headers: { Authorization: `OAuth ${TOKEN}`, offset: "0", file_size: String(data.length) }, body: data, signal: AbortSignal.timeout(300000) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.success) throw new ApiError(`Envoi de la vidéo refusé : ${j.debug_info?.message ?? j.error?.message ?? r.status}`, false);
+      await ready(c.id, 60);
+      creation = c.id;
+    } catch (e) {
+      console.log(`::warning::Envoi direct impossible (${e.message}), essai par adresse publique`);
+      const c = await api("POST", `${me.user_id}/media`, { ...base, video_url: url(p.video) });
+      await ready(c.id, 60);
+      creation = c.id;
+    }
+  } else {
+    const children = [];
+    for (const [i, f] of p.images.entries()) {
+      const c = await api("POST", `${me.user_id}/media`, { image_url: url(f), is_carousel_item: "true", ...(p.alt?.[i] ? { alt_text: p.alt[i].slice(0, 1000) } : {}) });
+      await ready(c.id);
+      children.push(c.id);
+    }
+    const car = await api("POST", `${me.user_id}/media`, { media_type: "CAROUSEL", children: children.join(","), caption: p.caption });
+    await ready(car.id);
+    creation = car.id;
   }
-  const car = await api("POST", `${me.user_id}/media`, { media_type: "CAROUSEL", children: children.join(","), caption: p.caption });
-  await ready(car.id);
   let media;
   try {
-    media = await api("POST", `${me.user_id}/media_publish`, { creation_id: car.id });
+    media = await api("POST", `${me.user_id}/media_publish`, { creation_id: creation });
   } catch (e) {
     // Réponse perdue : le post est peut-être en ligne. On ne retente jamais tout seul.
     if (e.ambiguous) { state[p.id] = { statut: "à vérifier", date: today, note: e.message }; save(); }
@@ -82,7 +105,7 @@ async function main() {
   }
   state[p.id] = { statut: "publié", date: today, media: media.id };
   save();
-  console.log("Carrousel publié.");
+  console.log(p.video ? "Reel publié." : "Carrousel publié.");
 
   if (p.story) {
     try {
