@@ -3,7 +3,7 @@ on:
   push:
     paths: ["verifier.mjs", ".github/workflows/verifier.yml"]
   schedule:
-    - cron: "0 8 * * 1" # chaque lundi matin : GitHub previent par e-mail si le jeton ne marche plus
+    - cron: "23 7 * * *" # chaque matin, avant les posts : GitHub previent par e-mail si le jeton ne marche plus
   workflow_dispatch:
 permissions:
   contents: read
