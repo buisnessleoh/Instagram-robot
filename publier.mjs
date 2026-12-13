@@ -39,6 +39,7 @@ async function ready(id) {
 }
 
 const today = process.env.TODAY || new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date());
+const heure = process.env.HEURE || new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
 const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, "utf8")) : {};
 const save = () => fs.writeFileSync(STATE, JSON.stringify(state, null, 2) + "\n");
 
@@ -46,8 +47,9 @@ async function main() {
   const due = (fs.existsSync("posts") ? fs.readdirSync("posts") : [])
     .filter((d) => fs.existsSync(path.join("posts", d, "post.json")) && !state[d])
     .map((d) => ({ id: d, ...JSON.parse(fs.readFileSync(path.join("posts", d, "post.json"), "utf8")) }))
-    .filter((p) => p.date <= today)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+    .map((p) => ({ ...p, quand: `${p.date} ${p.heure ?? "00:00"}` })) // heure = pas avant cette heure (Paris)
+    .filter((p) => p.quand <= `${today} ${heure}`)
+    .sort((a, b) => a.quand.localeCompare(b.quand) || a.id.localeCompare(b.id));
   if (!due.length) return console.log(`Rien à publier (${today}).`);
   if (!TOKEN || !BASE) throw new Error("IG_TOKEN ou IMAGE_BASE manquant");
   const p = due[0];
