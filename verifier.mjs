@@ -16,6 +16,16 @@ async function main() {
   await get(`${data[0].id}/media`, { fields: "id", limit: "1" });
   // Cette lecture exige le droit de publier : elle échoue si le jeton ne l'a pas.
   const q = await get(`${data[0].id}/content_publishing_limit`, { fields: "quota_usage" });
+  // Statistiques : on dit seulement si elles sont lisibles. Jamais de chiffre ici, ce journal est public.
+  const { data: medias = [] } = await get(`${data[0].id}/media`, { fields: "id,media_product_type", limit: "5" });
+  for (const type of ["FEED", "REELS"]) {
+    const m = medias.find((x) => x.media_product_type === type);
+    if (!m) { console.log(`::notice::Statistiques ${type} : aucun post à tester`); continue; }
+    const ok = [], non = [];
+    for (const metric of ["views", "reach", "likes", "comments", "shares", "saved", "follows"])
+      await get(`${m.id}/insights`, { metric }).then(() => ok.push(metric), (e) => non.push(`${metric} (${e.message.match(/code \d+/)?.[0] ?? "erreur"})`));
+    console.log(`::notice::Statistiques ${type} : lisibles = ${ok.join(", ") || "aucune"} ; refusées = ${non.join(", ") || "aucune"}`);
+  }
   console.log(`::notice::Connexion OK : @${data[0].username}, publications sur 24 h : ${q.data?.[0]?.quota_usage ?? "?"}`);
 }
 main().catch((e) => { console.error(`::error::${e.message}`); process.exitCode = 1; });
