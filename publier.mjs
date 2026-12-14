@@ -42,7 +42,8 @@ async function ready(id, essais = 40) {
 /** Première musique autorisée qui correspond à la recherche (sans recherche : les tendances). */
 async function musique(user_id, m) {
   const { audio, data = audio ?? [] } = await api("GET", "ig_audio", { audio_type: "music", user_id, ...(m.recherche ? { search_query: m.recherche } : {}) });
-  const a = data.find((x) => x.audio_id && (x.duration_in_ms ?? 0) >= (m.duree ?? 0) * 1000);
+  const ok = data.filter((x) => x.audio_id && (x.duration_in_ms ?? 0) >= (m.duree ?? 0) * 1000);
+  const a = ok.find((x) => x.title?.toLowerCase() === m.recherche?.toLowerCase()) ?? ok[0]; // titre exact d'abord
   if (!a) throw new Error("aucun titre trouvé");
   return { titre: `${a.title} – ${a.display_artist ?? "?"}`, config: { audio_id: a.audio_id, audio_volume: m.volume ?? 100, video_volume: m.video ?? 100 } };
 }
