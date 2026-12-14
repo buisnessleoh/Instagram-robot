@@ -39,6 +39,14 @@ async function ready(id, essais = 40) {
   throw new ApiError("Instagram met trop de temps à préparer le post", false);
 }
 
+/** Première musique autorisée qui correspond à la recherche (sans recherche : les tendances). */
+async function musique(user_id, m) {
+  const { data = [] } = await api("GET", "ig_audio", { audio_type: "music", user_id, ...(m.recherche ? { search_query: m.recherche } : {}) });
+  const a = data.find((x) => x.audio_id && (x.duration_in_ms ?? 0) >= (m.duree ?? 0) * 1000);
+  if (!a) throw new Error("aucun titre trouvé");
+  return { titre: `${a.title} – ${a.display_artist ?? "?"}`, config: { audio_id: a.audio_id, audio_volume: m.volume ?? 100, video_volume: m.video ?? 100 } };
+}
+
 const today = process.env.TODAY || new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date());
 const heure = process.env.HEURE || new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
 const state = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE, "utf8")) : {};
@@ -65,26 +73,34 @@ async function main() {
   if (same) { state[p.id] = { statut: "publié", lien: same.permalink, note: "déjà en ligne" }; save(); return console.log("Déjà en ligne, rien à refaire."); }
 
   const url = (f) => `${BASE}/posts/${p.id}/${f}`;
-  let creation;
+  let creation, titreMusique;
   if (p.video) {
     // Reel : envoi direct à Meta (« resumable »), sinon Meta va chercher la vidéo à son adresse publique.
     // is_ai_generated : la voix est une voix de synthèse, Meta demande de le signaler.
-    const base = { media_type: "REELS", caption: p.caption, thumb_offset: "0", is_ai_generated: "true" };
+    const base = { media_type: "REELS", caption: p.caption, thumb_offset: "0", ...(p.ia === false ? {} : { is_ai_generated: "true" }) };
     const data = fs.readFileSync(path.join("posts", p.id, p.video));
-    try {
-      const c = await api("POST", `${me.user_id}/media`, { ...base, upload_type: "resumable" });
+    // Musique d'Instagram (API audio de Meta). Au moindre problème : le Reel part sans elle, avec son propre son.
+    const son = p.musique ? await musique(me.user_id, p.musique).catch((e) => console.log(`::warning::Musique indisponible (${e.message})`)) : null;
+    const direct = async (plus) => {
+      const c = await api("POST", `${me.user_id}/media`, { ...base, ...plus, upload_type: "resumable" });
       const r = await fetch(`${UPLOAD}/ig-api-upload/${V}/${c.id}`, { method: "POST", headers: { Authorization: `OAuth ${TOKEN}`, offset: "0", file_size: String(data.length) }, body: data, signal: AbortSignal.timeout(300000) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.success) throw new ApiError(`Envoi de la vidéo refusé : ${j.debug_info?.message ?? j.error?.message ?? r.status}`, false);
       await ready(c.id, 60);
-      creation = c.id;
-    } catch (e) {
-      console.log(`::warning::Envoi direct impossible (${e.message}), essai par adresse publique`);
-      const c = await api("POST", `${me.user_id}/media`, { ...base, video_url: url(p.video) });
+      return c.id;
+    };
+    const adresse = async (plus) => {
+      const c = await api("POST", `${me.user_id}/media`, { ...base, ...plus, video_url: url(p.video) });
       await ready(c.id, 60);
-      creation = c.id;
-    }
-  } else {
+      return c.id;
+    };
+    const essais = [];
+    if (son) for (const f of [direct, adresse]) essais.push([f, { audio_configuration: JSON.stringify(son.config) }, son.titre]);
+    essais.push([direct, {}], [adresse, {}]);
+    for (const [k, [f, plus, titre]] of essais.entries()) {
+      try { creation = await f(plus); titreMusique = titre; break; }
+      catch (e) { if (k === essais.length - 1) throw e; console.log(`::warning::Essai ${k + 1} impossible (${e.message}), je continue autrement`); }
+    }  } else {
     const children = [];
     for (const [i, f] of p.images.entries()) {
       const c = await api("POST", `${me.user_id}/media`, { image_url: url(f), is_carousel_item: "true", ...(p.alt?.[i] ? { alt_text: p.alt[i].slice(0, 1000) } : {}) });
@@ -103,7 +119,7 @@ async function main() {
     if (e.ambiguous) { state[p.id] = { statut: "à vérifier", date: today, note: e.message }; save(); }
     throw e;
   }
-  state[p.id] = { statut: "publié", date: today, media: media.id };
+  state[p.id] = { statut: "publié", date: today, media: media.id, ...(titreMusique ? { musique: titreMusique } : {}) };
   save();
   console.log(p.video ? "Reel publié." : "Carrousel publié.");
 
