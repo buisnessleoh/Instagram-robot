@@ -27,10 +27,10 @@ async function main() {
     console.log(`::notice::Statistiques ${type} : lisibles = ${ok.join(", ") || "aucune"} ; refusées = ${non.join(", ") || "aucune"}`);
   }
   // Musiques : lecture seule. On n'affiche jamais "paging" (il contient le jeton).
-  for (const p of [{ audio_type: "music" }, { audio_type: "music", search_query: "happy" }, { audio_type: "original_sound" }])
+  for (const p of ["", "upbeat instrumental", "funk instrumental", "quirky", "suspense", "lofi", "Giulio Cercato"].map((q) => ({ audio_type: "music", ...(q ? { search_query: q } : {}) })))
     await get("ig_audio", { ...p, user_id: data[0].id }).then(
       (j) => { const l = Array.isArray(j.data) ? j.data : Object.values(j).find(Array.isArray) ?? [];
-        console.log(`::notice::Musique ${JSON.stringify(p)} : clés ${Object.keys(j).join(",")}, ${l.length} titres ${l.slice(0, 8).map((x) => `${x.title} (${x.display_artist ?? "?"})`).join(" | ")}`); },
+        console.log(`::notice::Musique ${p.search_query ?? "tendances"} : ${l.slice(0, 10).map((x) => `${x.title} (${x.display_artist ?? "?"}, ${Math.round((x.duration_in_ms ?? 0) / 1000)} s)`).join(" | ")}`); },
       (e) => console.log(`::notice::Musique ${JSON.stringify(p)} : refusée, ${e.message.slice(0, 160)}`));
   console.log(`::notice::Connexion OK : @${data[0].username}, publications sur 24 h : ${q.data?.[0]?.quota_usage ?? "?"}`);
 }
