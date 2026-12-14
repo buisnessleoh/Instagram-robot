@@ -26,11 +26,12 @@ async function main() {
       await get(`${m.id}/insights`, { metric }).then(() => ok.push(metric), (e) => non.push(`${metric} (${e.message.match(/code \d+/)?.[0] ?? "erreur"})`));
     console.log(`::notice::Statistiques ${type} : lisibles = ${ok.join(", ") || "aucune"} ; refusées = ${non.join(", ") || "aucune"}`);
   }
-  // Musiques : lecture seule, on liste quelques titres autorisés.
-  for (const q of ["", "upbeat", "funk", "suspense"])
-    await get("ig_audio", { audio_type: "music", user_id: data[0].id, ...(q ? { search_query: q } : {}) }).then(
-      (j) => console.log(`::notice::Musique ${q || "tendances"} : ${(j.data ?? []).slice(0, 8).map((x) => `${x.title} (${x.display_artist ?? "?"}, ${Math.round((x.duration_in_ms ?? 0) / 1000)} s)`).join(" | ") || "aucun titre"}`),
-      (e) => console.log(`::notice::Musique ${q || "tendances"} : refusée, ${e.message.slice(0, 160)}`));
+  // Musiques : lecture seule. On n'affiche jamais "paging" (il contient le jeton).
+  for (const p of [{ audio_type: "music" }, { audio_type: "music", search_query: "happy" }, { audio_type: "original_sound" }])
+    await get("ig_audio", { ...p, user_id: data[0].id }).then(
+      (j) => { const l = Array.isArray(j.data) ? j.data : Object.values(j).find(Array.isArray) ?? [];
+        console.log(`::notice::Musique ${JSON.stringify(p)} : clés ${Object.keys(j).join(",")}, ${l.length} titres ${l.slice(0, 8).map((x) => `${x.title} (${x.display_artist ?? "?"})`).join(" | ")}`); },
+      (e) => console.log(`::notice::Musique ${JSON.stringify(p)} : refusée, ${e.message.slice(0, 160)}`));
   console.log(`::notice::Connexion OK : @${data[0].username}, publications sur 24 h : ${q.data?.[0]?.quota_usage ?? "?"}`);
 }
 main().catch((e) => { console.error(`::error::${e.message}`); process.exitCode = 1; });
