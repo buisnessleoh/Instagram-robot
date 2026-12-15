@@ -16,22 +16,10 @@ async function main() {
   await get(`${data[0].id}/media`, { fields: "id", limit: "1" });
   // Cette lecture exige le droit de publier : elle échoue si le jeton ne l'a pas.
   const q = await get(`${data[0].id}/content_publishing_limit`, { fields: "quota_usage" });
-  // Statistiques : on dit seulement si elles sont lisibles. Jamais de chiffre ici, ce journal est public.
-  const { data: medias = [] } = await get(`${data[0].id}/media`, { fields: "id,media_product_type", limit: "5" });
-  for (const type of ["FEED", "REELS"]) {
-    const m = medias.find((x) => x.media_product_type === type);
-    if (!m) { console.log(`::notice::Statistiques ${type} : aucun post à tester`); continue; }
-    const ok = [], non = [];
-    for (const metric of ["views", "reach", "likes", "comments", "shares", "saved", "follows"])
-      await get(`${m.id}/insights`, { metric }).then(() => ok.push(metric), (e) => non.push(`${metric} (${e.message.match(/code \d+/)?.[0] ?? "erreur"})`));
-    console.log(`::notice::Statistiques ${type} : lisibles = ${ok.join(", ") || "aucune"} ; refusées = ${non.join(", ") || "aucune"}`);
-  }
-  // Musiques : lecture seule. On n'affiche jamais "paging" (il contient le jeton).
-  for (const p of ["", "upbeat instrumental", "funk instrumental", "quirky", "suspense", "lofi", "Giulio Cercato"].map((q) => ({ audio_type: "music", ...(q ? { search_query: q } : {}) })))
-    await get("ig_audio", { ...p, user_id: data[0].id }).then(
-      (j) => { const l = Array.isArray(j.data) ? j.data : Object.values(j).find(Array.isArray) ?? [];
-        console.log(`::notice::Musique ${p.search_query ?? "tendances"} : ${l.slice(0, 10).map((x) => `${x.title} (${x.display_artist ?? "?"}, ${Math.round((x.duration_in_ms ?? 0) / 1000)} s)`).join(" | ")}`); },
-      (e) => console.log(`::notice::Musique ${JSON.stringify(p)} : refusée, ${e.message.slice(0, 160)}`));
+  // Statistiques : une seule demande, pour dire si elles sont lisibles. Jamais de chiffre ici, ce journal est public.
+  // Peu d'appels au total : Instagram limite le nombre de demandes par heure, et la publication partage cette limite.
+  const { data: medias = [] } = await get(`${data[0].id}/media`, { fields: "id", limit: "1" });
+  if (medias[0]) await get(`${medias[0].id}/insights`, { metric: "views,reach" }).then(() => console.log("::notice::Statistiques : lisibles"), (e) => console.log(`::notice::Statistiques : refusées (${e.message.match(/code \d+/)?.[0] ?? "erreur"})`));
   console.log(`::notice::Connexion OK : @${data[0].username}, publications sur 24 h : ${q.data?.[0]?.quota_usage ?? "?"}`);
 }
 main().catch((e) => { console.error(`::error::${e.message}`); process.exitCode = 1; });
