@@ -4,9 +4,9 @@
   "caption": "Ton sapin allumé tous les soirs de décembre : tu aurais dit combien ? 🎄\n\nLe calcul : guirlande LED de 10 watts × 6 h par soir × 31 jours = 1,86 kWh. À 0,2001 € le kWh (tarif réglementé, option Base), ça fait environ 37 centimes. Une vieille guirlande à ampoules de 60 watts : environ 2,23 €.\n\nPour calculer la tienne : cherche les watts sur l'étiquette ou le transformateur, puis fais watts × heures ÷ 1000 × prix du kWh.\n\nEnvoie ça à la personne qui éteint toujours la guirlande « parce que ça coûte cher » 😄\n\nSources : Selectra (24 novembre 2026), Consoglobe (22 novembre 2026), Var Actu (novembre 2026). Hors abonnement ; le prix change selon ton contrat.\nVoix de synthèse. Photos : auteurs indiqués dans la vidéo, via Wikimedia Commons.\n\n#noël #sapin #électricité #astuce #argent",
   "video": "reel.mp4",
   "musique": {
-    "recherche": "Quirky Bossa (Instrumental)",
-    "duree": 45,
-    "volume": 14,
+    "tendance": true,
+    "duree": 28,
+    "volume": 8,
     "video": 100
   }
 }

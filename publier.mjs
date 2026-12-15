@@ -41,15 +41,19 @@ async function ready(id, essais = 40) {
 
 /** Première musique autorisée qui correspond à la recherche (sans recherche : les tendances). */
 async function musique(user_id, m) {
-  const { audio, data = audio ?? [] } = await api("GET", "ig_audio", { audio_type: "music", user_id, ...(m.recherche ? { search_query: m.recherche } : {}) });
+  // "tendance": true → le son n°1 des tendances du moment, très bas sous la voix (le Reel apparaît sur la page de ce son).
+  const tendance = m.tendance === true;
+  const { audio, data = audio ?? [] } = await api("GET", "ig_audio", { audio_type: "music", user_id, ...(m.recherche && !tendance ? { search_query: m.recherche } : {}) });
   const ok = data.filter((x) => x.audio_id && (x.duration_in_ms ?? 0) >= (m.duree ?? 0) * 1000);
-  // Titre exact d'abord, puis un instrumental. Sous une voix, jamais de chanson à paroles : plutôt pas de musique.
+  // Titre exact d'abord, puis un instrumental. Sous une voix forte, une chanson à paroles seulement si elle est très basse.
   const voix = (m.video ?? 100) >= 50;
-  const a = ok.find((x) => x.title?.toLowerCase() === m.recherche?.toLowerCase())
+  const a = tendance ? ok[0]
+    : ok.find((x) => x.title?.toLowerCase() === m.recherche?.toLowerCase())
     ?? ok.find((x) => /instrumental/i.test(x.title ?? ""))
     ?? (voix ? undefined : ok[0]);
   if (!a) throw new Error("aucun titre trouvé");
-  return { titre: `${a.title} – ${a.display_artist ?? "?"}`, config: { audio_id: a.audio_id, audio_volume: m.volume ?? 100, video_volume: m.video ?? 100 } };
+  const volume = tendance ? Math.min(m.volume ?? 8, 10) : m.volume ?? 100;
+  return { titre: `${a.title} – ${a.display_artist ?? "?"}`, config: { audio_id: a.audio_id, audio_volume: volume, video_volume: m.video ?? 100 } };
 }
 
 const today = process.env.TODAY || new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date());
