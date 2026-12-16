@@ -52,7 +52,7 @@ async function musique(user_id, m) {
     ?? ok.find((x) => /instrumental/i.test(x.title ?? ""))
     ?? (voix ? undefined : ok[0]);
   if (!a) throw new Error("aucun titre trouvé");
-  const volume = tendance ? Math.min(m.volume ?? 8, 10) : m.volume ?? 100;
+  const volume = tendance ? Math.min(m.volume ?? 22, 30) : m.volume ?? 100;
   return { titre: `${a.title} – ${a.display_artist ?? "?"}`, config: { audio_id: a.audio_id, audio_volume: volume, video_volume: m.video ?? 100 } };
 }
 
