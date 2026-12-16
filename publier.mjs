@@ -70,16 +70,22 @@ async function main() {
     .sort((a, b) => a.quand.localeCompare(b.quand) || a.id.localeCompare(b.id));
   if (!due.length) return console.log(`Rien à publier (${today}).`);
   if (!TOKEN || !BASE) throw new Error("IG_TOKEN ou IMAGE_BASE manquant");
-  const p = due[0];
   const { data: comptes = [] } = await api("GET", "me/assigned_instagram_accounts", { fields: "id,username" });
   if (comptes.length !== 1) throw new Error(`Il faut exactement 1 compte Instagram relié au jeton, trouvé : ${comptes.length}`);
   const me = { user_id: comptes[0].id, username: comptes[0].username };
-  console.log(`Compte @${me.username} → ${p.id} (${p.video ? "Reel" : `${p.images.length} images`})`);
 
-  // Sécurité anti-doublon : déjà en ligne ?
+  // Sécurité anti-doublon : un post déjà en ligne (publié malgré une erreur) est noté, et on passe au suivant
+  // dans le même passage, pour ne pas décaler tout le programme.
   const recent = await api("GET", `${me.user_id}/media`, { fields: "caption,permalink", limit: "30" });
-  const same = recent.data?.find((m) => (m.caption ?? "").trim() === p.caption.trim());
-  if (same) { state[p.id] = { statut: "publié", lien: same.permalink, note: "déjà en ligne" }; save(); return console.log("Déjà en ligne, rien à refaire."); }
+  let p;
+  for (const q of due) {
+    const same = recent.data?.find((m) => (m.caption ?? "").trim() === q.caption.trim());
+    if (!same) { p = q; break; }
+    state[q.id] = { statut: "publié", lien: same.permalink, note: "déjà en ligne" }; save();
+    console.log(`${q.id} : déjà en ligne, je passe au suivant.`);
+  }
+  if (!p) return console.log("Tout est déjà en ligne, rien à refaire.");
+  console.log(`Compte @${me.username} → ${p.id} (${p.video ? "Reel" : `${p.images.length} images`})`);
 
   const url = (f) => `${BASE}/posts/${p.id}/${f}`;
   let creation, titreMusique;
