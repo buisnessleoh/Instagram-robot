@@ -110,7 +110,9 @@ async function main() {
       return c.id;
     };
     const essais = [];
-    if (son) for (const f of [direct, adresse]) essais.push([f, { audio_configuration: JSON.stringify(son.config) }, son.titre]);
+    // Musique : seulement par adresse. Avec l'envoi direct, Instagram accepte la musique sans erreur… puis l'ignore
+    // (vu le 16-12-2026 : media_audio_type = ORIGINAL_SOUND). Sans musique, l'envoi direct reste le plus sûr.
+    if (son) essais.push([adresse, { audio_configuration: JSON.stringify(son.config) }, son.titre]);
     essais.push([direct, {}], [adresse, {}]);
     for (const [k, [f, plus, titre]] of essais.entries()) {
       try { creation = await f(plus); titreMusique = titre; break; }
@@ -133,6 +135,11 @@ async function main() {
     // Réponse perdue : le post est peut-être en ligne. On ne retente jamais tout seul.
     if (e.ambiguous) { state[p.id] = { statut: "à vérifier", date: today, note: e.message }; save(); }
     throw e;
+  }
+  // Vérifie qu'Instagram a vraiment gardé la musique.
+  if (titreMusique) {
+    const v = await api("GET", media.id, { fields: "media_audio_type" }).catch(() => ({}));
+    if (v.media_audio_type && v.media_audio_type !== "MUSIC") { console.log(`::warning::Musique ignorée par Instagram (${v.media_audio_type})`); titreMusique = `IGNORÉE : ${titreMusique}`; }
   }
   state[p.id] = { statut: "publié", date: today, media: media.id, ...(titreMusique ? { musique: titreMusique } : {}) };
   save();
