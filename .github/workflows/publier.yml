@@ -1,10 +1,10 @@
 name: Publier sur Instagram
 on:
   schedule:
-    - cron: "17 6 * * *" # Reel du matin : 7h17 à Paris en hiver, 8h17 en été
-    - cron: "17 11 * * *" # Reel de midi : 12h17 à Paris en hiver, 13h17 en été
-    - cron: "17 17 * * *" # Carrousel : 18h17 à Paris en hiver, 19h17 en été
-    - cron: "17 19 * * *" # Reel du soir : 20h17 à Paris en hiver, 21h17 en été
+    # Toutes les 15 minutes : le robot publie tout post dont l'heure est passée (heure de Paris dans post.json).
+    # Si GitHub saute ou retarde un passage, le suivant rattrape 15 minutes plus tard. Sans post à publier,
+    # le passage s'arrête tout de suite, sans appeler Instagram.
+    - cron: "2,17,32,47 * * * *"
   workflow_dispatch:
 permissions:
   contents: write
