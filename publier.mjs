@@ -52,7 +52,10 @@ async function musiques(user_id, m) {
     // Titre exact d'abord, puis un instrumental. Sous une voix forte, une chanson à paroles seulement si elle est très basse.
     const ok = await liste(m.recherche).catch(() => []);
     const voix = (m.video ?? 100) >= 50;
-    const a = ok.find((x) => x.title?.toLowerCase() === m.recherche.toLowerCase())
+    const q = m.recherche.toLowerCase(), artiste = m.artiste?.toLowerCase();
+    const bon = (x) => !artiste || (x.display_artist ?? "").toLowerCase().includes(artiste);
+    const a = ok.find((x) => x.title?.toLowerCase() === q && bon(x))
+      ?? ok.find((x) => x.title?.toLowerCase().startsWith(q) && bon(x)) // ex. « One More Time (Radio Edit) »
       ?? ok.find((x) => /instrumental/i.test(x.title ?? ""))
       ?? (voix ? undefined : ok[0]);
     if (a) choix.push([a, m.volume ?? 100]);
